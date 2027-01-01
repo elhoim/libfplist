@@ -1715,6 +1715,154 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libfplist_xml_tag_append_attribute and libfplist_xml_tag_append_element
+ * functions with missing arrays
+ * Returns 1 if successful or 0 if not
+ */
+int fplist_test_xml_tag_append_with_missing_arrays(
+     void )
+{
+	libcdata_array_t *attributes_array = NULL;
+	libcdata_array_t *elements_array   = NULL;
+	libcerror_error_t *error           = NULL;
+	libfplist_xml_tag_t *element_tag   = NULL;
+	libfplist_xml_tag_t *xml_tag       = NULL;
+	int result                         = 0;
+
+	/* Initialize test
+	 */
+	result = libfplist_xml_tag_initialize(
+	          &xml_tag,
+	          (uint8_t *) "dict",
+	          4,
+	          &error );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FPLIST_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfplist_xml_tag_initialize(
+	          &element_tag,
+	          (uint8_t *) "data",
+	          4,
+	          &error );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FPLIST_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test libfplist_xml_tag_append_attribute with a missing attributes array
+	 */
+	attributes_array          = xml_tag->attributes_array;
+	xml_tag->attributes_array = NULL;
+
+	result = libfplist_xml_tag_append_attribute(
+	          xml_tag,
+	          (uint8_t *) "name",
+	          4,
+	          (uint8_t *) "value",
+	          5,
+	          &error );
+
+	xml_tag->attributes_array = attributes_array;
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FPLIST_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test libfplist_xml_tag_append_element with a missing elements array
+	 */
+	elements_array          = xml_tag->elements_array;
+	xml_tag->elements_array = NULL;
+
+	result = libfplist_xml_tag_append_element(
+	          xml_tag,
+	          element_tag,
+	          &error );
+
+	xml_tag->elements_array = elements_array;
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FPLIST_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Clean up
+	 */
+	result = libfplist_xml_tag_free(
+	          &element_tag,
+	          &error );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FPLIST_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfplist_xml_tag_free(
+	          &xml_tag,
+	          &error );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FPLIST_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( element_tag != NULL )
+	{
+		libfplist_xml_tag_free(
+		 &element_tag,
+		 NULL );
+	}
+	if( xml_tag != NULL )
+	{
+		libfplist_xml_tag_free(
+		 &xml_tag,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFPLIST_DLL_IMPORT ) */
 
 /* The main program
@@ -1761,6 +1909,10 @@ int main(
 	FPLIST_TEST_RUN(
 	 "libfplist_xml_tag_append_element",
 	 fplist_test_xml_tag_append_element );
+
+	FPLIST_TEST_RUN(
+	 "libfplist_xml_tag_append_with_missing_arrays",
+	 fplist_test_xml_tag_append_with_missing_arrays );
 
 	FPLIST_TEST_RUN(
 	 "libfplist_xml_tag_get_number_of_elements",

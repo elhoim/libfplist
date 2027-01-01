@@ -446,6 +446,131 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libfplist_xml_scanner_error function with error reporting enabled
+ * note: stderr is redirected to a file and closed afterwards, run this test last
+ * Returns 1 if successful or 0 if not
+ */
+int fplist_test_xml_scanner_error_reporting(
+      void )
+{
+	char line[ 128 ];
+
+	/* "<key>a</key>" followed by the two end-of-buffer characters
+	 */
+	uint8_t data[ 14 ] = {
+		0x3c, 0x6b, 0x65, 0x79, 0x3e, 0x61, 0x3c, 0x2f, 0x6b, 0x65, 0x79, 0x3e, 0x00, 0x00 };
+
+	const char *expected_line                           = "syntax error at token: > (offset: 4 size: 1)\n";
+	const char *filename                                = "fplist_test_xml_scanner_stderr.tmp";
+	fplist_test_xml_scanner_buffer_state_t buffer_state = NULL;
+	FILE *error_stream                                  = NULL;
+	char *read_line                                     = NULL;
+
+	buffer_state = libfplist_xml_scanner__scan_buffer(
+	                (char *) data,
+	                14 );
+
+	FPLIST_TEST_ASSERT_IS_NOT_NULL(
+	 "buffer_state",
+	 buffer_state );
+
+	libfplist_xml_scanner_buffer_offset = 0;
+
+	/* Read the "<key" and ">" tokens
+	 */
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "token",
+	 libfplist_xml_scanner_lex(),
+	 XML_TAG_OPEN_START );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "token",
+	 libfplist_xml_scanner_lex(),
+	 XML_TAG_END );
+
+	error_stream = freopen(
+	                filename,
+	                "w",
+	                stderr );
+
+	FPLIST_TEST_ASSERT_IS_NOT_NULL(
+	 "error_stream",
+	 error_stream );
+
+	libfplist_xml_scanner_suppress_error = 0;
+
+	libfplist_xml_scanner_error(
+	 NULL,
+	 "syntax error" );
+
+	libfplist_xml_scanner_suppress_error = 1;
+
+	file_stream_close(
+	 error_stream );
+
+	error_stream = NULL;
+
+	libfplist_xml_scanner__delete_buffer(
+	 buffer_state );
+
+	buffer_state = NULL;
+
+	libfplist_xml_scanner_lex_destroy();
+
+	error_stream = file_stream_open(
+	                filename,
+	                "r" );
+
+	FPLIST_TEST_ASSERT_IS_NOT_NULL(
+	 "error_stream",
+	 error_stream );
+
+	read_line = file_stream_get_string(
+	             error_stream,
+	             line,
+	             128 );
+
+	file_stream_close(
+	 error_stream );
+
+	error_stream = NULL;
+
+	remove(
+	 filename );
+
+	FPLIST_TEST_ASSERT_IS_NOT_NULL(
+	 "read_line",
+	 read_line );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "line",
+	 narrow_string_compare(
+	   line,
+	   expected_line,
+	   46 ),
+	 0 );
+
+	return( 1 );
+
+on_error:
+	if( error_stream != NULL )
+	{
+		file_stream_close(
+		 error_stream );
+	}
+	remove(
+	 filename );
+
+	if( buffer_state != NULL )
+	{
+		libfplist_xml_scanner__delete_buffer(
+		 buffer_state );
+	}
+	libfplist_xml_scanner_lex_destroy();
+
+	return( 0 );
+}
+
 /* Tests the libfplist_xml_scanner_alloc, libfplist_xml_scanner_realloc and
  * libfplist_xml_scanner_free functions
  * Returns 1 if successful or 0 if not
@@ -516,6 +641,10 @@ int main(
 	FPLIST_TEST_RUN(
 	 "libfplist_xml_scanner_memory",
 	 fplist_test_xml_scanner_memory );
+
+	FPLIST_TEST_RUN(
+	 "libfplist_xml_scanner_error_reporting",
+	 fplist_test_xml_scanner_error_reporting );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFPLIST_DLL_IMPORT ) */
 

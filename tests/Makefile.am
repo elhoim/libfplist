@@ -44,6 +44,7 @@ fplist_test_property_SOURCES = \
 
 fplist_test_property_LDADD = \
 	../libfplist/libfplist.la \
+	@LIBCDATA_LIBADD@ \
 	@LIBCERROR_LIBADD@
 
 fplist_test_property_list_SOURCES = \
