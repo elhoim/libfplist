@@ -3586,6 +3586,36 @@ int fplist_test_property_value_uuid_string_copy_to_byte_stream(
 
 #if defined( HAVE_FPLIST_TEST_MEMORY )
 
+	/* Test libfplist_property_value_uuid_string_copy_to_byte_stream with malloc failing
+	 * in libfguid_identifier_initialize
+	 */
+	fplist_test_malloc_attempts_before_fail = 1;
+
+	result = libfplist_property_value_uuid_string_copy_to_byte_stream(
+	          property,
+	          uuid_data,
+	          16,
+	          &error );
+
+	if( fplist_test_malloc_attempts_before_fail != -1 )
+	{
+		fplist_test_malloc_attempts_before_fail = -1;
+	}
+	else
+	{
+		FPLIST_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FPLIST_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+
 	/* Test libfplist_property_initialize with malloc failing in libfguid_identifier_copy_to_byte_stream
 	 */
 	fplist_test_malloc_attempts_before_fail = 2;
@@ -5828,6 +5858,923 @@ on_error:
 	return( 0 );
 }
 
+/* The property list data used to test damaged elements:
+ * <dict><key>a</key><array><string>b</string></array></dict>
+ */
+uint8_t fplist_test_property_data1[ 58 ] = {
+	0x3c, 0x64, 0x69, 0x63, 0x74, 0x3e, 0x3c, 0x6b, 0x65, 0x79, 0x3e, 0x61, 0x3c, 0x2f, 0x6b, 0x65,
+	0x79, 0x3e, 0x3c, 0x61, 0x72, 0x72, 0x61, 0x79, 0x3e, 0x3c, 0x73, 0x74, 0x72, 0x69, 0x6e, 0x67,
+	0x3e, 0x62, 0x3c, 0x2f, 0x73, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x3e, 0x3c, 0x2f, 0x61, 0x72, 0x72,
+	0x61, 0x79, 0x3e, 0x3c, 0x2f, 0x64, 0x69, 0x63, 0x74, 0x3e };
+
+/* Creates a property list from fplist_test_property_data1 and retrieves its root property
+ * Returns 1 if successful or 0 if not
+ */
+int fplist_test_property_get_root_property(
+     libfplist_property_list_t **property_list,
+     libfplist_property_t **property )
+{
+	libcerror_error_t *error = NULL;
+	int result               = 0;
+
+	result = libfplist_property_list_initialize(
+	          property_list,
+	          &error );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FPLIST_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfplist_property_list_copy_from_byte_stream(
+	          *property_list,
+	          fplist_test_property_data1,
+	          58,
+	          &error );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FPLIST_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfplist_property_list_get_root_property(
+	          *property_list,
+	          property,
+	          &error );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FPLIST_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
+/* Swaps the element at a specific index of an XML tag with element_tag
+ * The caller owns the element that is returned in element_tag
+ * Returns 1 if successful or 0 if not
+ */
+int fplist_test_property_swap_element(
+     libfplist_xml_tag_t *value_tag,
+     int element_index,
+     libfplist_xml_tag_t **element_tag )
+{
+	libcerror_error_t *error          = NULL;
+	libfplist_xml_tag_t *previous_tag = NULL;
+	int result                        = 0;
+
+	result = libfplist_xml_tag_get_element(
+	          value_tag,
+	          element_index,
+	          &previous_tag,
+	          &error );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FPLIST_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcdata_array_set_entry_by_index(
+	          value_tag->elements_array,
+	          element_index,
+	          (intptr_t *) *element_tag,
+	          &error );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FPLIST_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	*element_tag = previous_tag;
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
+/* Tests the libfplist_property_get_array_number_of_entries function with damaged elements
+ * Returns 1 if successful or 0 if not
+ */
+int fplist_test_property_get_array_number_of_entries_with_damaged_elements(
+     void )
+{
+	libcerror_error_t *error                  = NULL;
+	libcdata_array_t *elements_array          = NULL;
+	libfplist_property_list_t *property_list  = NULL;
+	libfplist_property_t *array_property      = NULL;
+	libfplist_property_t *property            = NULL;
+	libfplist_xml_tag_t *element_tag          = NULL;
+	libfplist_xml_tag_t *value_tag            = NULL;
+	int number_of_entries                     = 99;
+	int result                                = 0;
+
+#if defined( HAVE_LOCAL_LIBCDATA )
+	intptr_t **entries                        = NULL;
+#endif
+
+	/* Initialize test
+	 */
+	result = fplist_test_property_get_root_property(
+	          &property_list,
+	          &property );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfplist_property_get_sub_property_by_utf8_name(
+	          property,
+	          (uint8_t *) "a",
+	          1,
+	          &array_property,
+	          &error );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FPLIST_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	value_tag = ( (libfplist_internal_property_t *) array_property )->value_tag;
+
+	/* Test with an elements array that cannot be read
+	 */
+	elements_array            = value_tag->elements_array;
+	value_tag->elements_array = NULL;
+
+	result = libfplist_property_get_array_number_of_entries(
+	          array_property,
+	          &number_of_entries,
+	          &error );
+
+	value_tag->elements_array = elements_array;
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FPLIST_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "number_of_entries",
+	 number_of_entries,
+	 99 );
+
+#if defined( HAVE_LOCAL_LIBCDATA )
+
+	/* Test with an elements array without entries, where the number of elements
+	 * can still be retrieved but the elements cannot
+	 */
+	entries = ( (libcdata_internal_array_t *) value_tag->elements_array )->entries;
+
+	( (libcdata_internal_array_t *) value_tag->elements_array )->entries = NULL;
+
+	result = libfplist_property_get_array_number_of_entries(
+	          array_property,
+	          &number_of_entries,
+	          &error );
+
+	( (libcdata_internal_array_t *) value_tag->elements_array )->entries = entries;
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FPLIST_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "number_of_entries",
+	 number_of_entries,
+	 99 );
+
+#endif /* defined( HAVE_LOCAL_LIBCDATA ) */
+
+	/* Test with a missing element
+	 */
+	result = fplist_test_property_swap_element(
+	          value_tag,
+	          0,
+	          &element_tag );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfplist_property_get_array_number_of_entries(
+	          array_property,
+	          &number_of_entries,
+	          &error );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FPLIST_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "number_of_entries",
+	 number_of_entries,
+	 99 );
+
+	result = fplist_test_property_swap_element(
+	          value_tag,
+	          0,
+	          &element_tag );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfplist_property_get_array_number_of_entries(
+	          array_property,
+	          &number_of_entries,
+	          &error );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FPLIST_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "number_of_entries",
+	 number_of_entries,
+	 1 );
+
+	/* Clean up
+	 */
+	result = libfplist_property_free(
+	          &array_property,
+	          &error );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FPLIST_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfplist_property_free(
+	          &property,
+	          &error );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FPLIST_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfplist_property_list_free(
+	          &property_list,
+	          &error );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FPLIST_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( element_tag != NULL )
+	{
+		libfplist_xml_tag_free(
+		 &element_tag,
+		 NULL );
+	}
+	if( array_property != NULL )
+	{
+		libfplist_property_free(
+		 &array_property,
+		 NULL );
+	}
+	if( property != NULL )
+	{
+		libfplist_property_free(
+		 &property,
+		 NULL );
+	}
+	if( property_list != NULL )
+	{
+		libfplist_property_list_free(
+		 &property_list,
+		 NULL );
+	}
+	return( 0 );
+}
+
+/* Tests the libfplist_property_get_array_entry_by_index function with damaged elements
+ * and failing memory functions
+ * Returns 1 if successful or 0 if not
+ */
+int fplist_test_property_get_array_entry_by_index_with_damaged_elements(
+     void )
+{
+	libcerror_error_t *error                  = NULL;
+	libcdata_array_t *elements_array          = NULL;
+	libfplist_property_list_t *property_list  = NULL;
+	libfplist_property_t *array_entry         = NULL;
+	libfplist_property_t *array_property      = NULL;
+	libfplist_property_t *property            = NULL;
+	libfplist_xml_tag_t *element_tag          = NULL;
+	libfplist_xml_tag_t *value_tag            = NULL;
+	int result                                = 0;
+
+#if defined( HAVE_LOCAL_LIBCDATA )
+	intptr_t **entries                        = NULL;
+#endif
+
+	/* Initialize test
+	 */
+	result = fplist_test_property_get_root_property(
+	          &property_list,
+	          &property );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfplist_property_get_sub_property_by_utf8_name(
+	          property,
+	          (uint8_t *) "a",
+	          1,
+	          &array_property,
+	          &error );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FPLIST_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	value_tag = ( (libfplist_internal_property_t *) array_property )->value_tag;
+
+	/* Test with an elements array that cannot be read
+	 */
+	elements_array            = value_tag->elements_array;
+	value_tag->elements_array = NULL;
+
+	result = libfplist_property_get_array_entry_by_index(
+	          array_property,
+	          0,
+	          &array_entry,
+	          &error );
+
+	value_tag->elements_array = elements_array;
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FPLIST_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	FPLIST_TEST_ASSERT_IS_NULL(
+	 "array_entry",
+	 array_entry );
+
+#if defined( HAVE_LOCAL_LIBCDATA )
+
+	/* Test with an elements array without entries, where the number of elements
+	 * can still be retrieved but the elements cannot
+	 */
+	entries = ( (libcdata_internal_array_t *) value_tag->elements_array )->entries;
+
+	( (libcdata_internal_array_t *) value_tag->elements_array )->entries = NULL;
+
+	result = libfplist_property_get_array_entry_by_index(
+	          array_property,
+	          0,
+	          &array_entry,
+	          &error );
+
+	( (libcdata_internal_array_t *) value_tag->elements_array )->entries = entries;
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FPLIST_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	FPLIST_TEST_ASSERT_IS_NULL(
+	 "array_entry",
+	 array_entry );
+
+#endif /* defined( HAVE_LOCAL_LIBCDATA ) */
+
+	/* Test with a missing element
+	 */
+	result = fplist_test_property_swap_element(
+	          value_tag,
+	          0,
+	          &element_tag );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfplist_property_get_array_entry_by_index(
+	          array_property,
+	          0,
+	          &array_entry,
+	          &error );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FPLIST_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	FPLIST_TEST_ASSERT_IS_NULL(
+	 "array_entry",
+	 array_entry );
+
+	result = fplist_test_property_swap_element(
+	          value_tag,
+	          0,
+	          &element_tag );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+#if defined( HAVE_FPLIST_TEST_MEMORY )
+
+	/* Test with malloc failing
+	 */
+	fplist_test_malloc_attempts_before_fail = 0;
+
+	result = libfplist_property_get_array_entry_by_index(
+	          array_property,
+	          0,
+	          &array_entry,
+	          &error );
+
+	if( fplist_test_malloc_attempts_before_fail != -1 )
+	{
+		fplist_test_malloc_attempts_before_fail = -1;
+	}
+	else
+	{
+		FPLIST_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FPLIST_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		FPLIST_TEST_ASSERT_IS_NULL(
+		 "array_entry",
+		 array_entry );
+	}
+	if( array_entry != NULL )
+	{
+		libfplist_property_free(
+		 &array_entry,
+		 NULL );
+	}
+#endif /* defined( HAVE_FPLIST_TEST_MEMORY ) */
+
+	/* Clean up
+	 */
+	result = libfplist_property_free(
+	          &array_property,
+	          &error );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FPLIST_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfplist_property_free(
+	          &property,
+	          &error );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FPLIST_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfplist_property_list_free(
+	          &property_list,
+	          &error );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FPLIST_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( element_tag != NULL )
+	{
+		libfplist_xml_tag_free(
+		 &element_tag,
+		 NULL );
+	}
+	if( array_entry != NULL )
+	{
+		libfplist_property_free(
+		 &array_entry,
+		 NULL );
+	}
+	if( array_property != NULL )
+	{
+		libfplist_property_free(
+		 &array_property,
+		 NULL );
+	}
+	if( property != NULL )
+	{
+		libfplist_property_free(
+		 &property,
+		 NULL );
+	}
+	if( property_list != NULL )
+	{
+		libfplist_property_list_free(
+		 &property_list,
+		 NULL );
+	}
+	return( 0 );
+}
+
+/* Tests the libfplist_property_get_sub_property_by_utf8_name function with damaged elements
+ * and failing memory functions
+ * Returns 1 if successful or 0 if not
+ */
+int fplist_test_property_get_sub_property_by_utf8_name_with_damaged_elements(
+     void )
+{
+	libcerror_error_t *error                  = NULL;
+	libcdata_array_t *elements_array          = NULL;
+	libfplist_property_list_t *property_list  = NULL;
+	libfplist_property_t *property            = NULL;
+	libfplist_property_t *sub_property        = NULL;
+	libfplist_xml_tag_t *element_tag          = NULL;
+	libfplist_xml_tag_t *value_tag            = NULL;
+	int element_index                         = 0;
+	int result                                = 0;
+
+#if defined( HAVE_LOCAL_LIBCDATA )
+	intptr_t **entries                        = NULL;
+#endif
+
+	/* Initialize test
+	 */
+	result = fplist_test_property_get_root_property(
+	          &property_list,
+	          &property );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	value_tag = ( (libfplist_internal_property_t *) property )->value_tag;
+
+	/* Test with an elements array that cannot be read
+	 */
+	elements_array            = value_tag->elements_array;
+	value_tag->elements_array = NULL;
+
+	result = libfplist_property_get_sub_property_by_utf8_name(
+	          property,
+	          (uint8_t *) "a",
+	          1,
+	          &sub_property,
+	          &error );
+
+	value_tag->elements_array = elements_array;
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FPLIST_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	FPLIST_TEST_ASSERT_IS_NULL(
+	 "sub_property",
+	 sub_property );
+
+#if defined( HAVE_LOCAL_LIBCDATA )
+
+	/* Test with an elements array without entries, where the number of elements
+	 * can still be retrieved but the elements cannot
+	 */
+	entries = ( (libcdata_internal_array_t *) value_tag->elements_array )->entries;
+
+	( (libcdata_internal_array_t *) value_tag->elements_array )->entries = NULL;
+
+	result = libfplist_property_get_sub_property_by_utf8_name(
+	          property,
+	          (uint8_t *) "a",
+	          1,
+	          &sub_property,
+	          &error );
+
+	( (libcdata_internal_array_t *) value_tag->elements_array )->entries = entries;
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FPLIST_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	FPLIST_TEST_ASSERT_IS_NULL(
+	 "sub_property",
+	 sub_property );
+
+#endif /* defined( HAVE_LOCAL_LIBCDATA ) */
+
+	/* Test with a missing key (element 0) and a missing value (element 1)
+	 */
+	for( element_index = 0;
+	     element_index < 2;
+	     element_index++ )
+	{
+		result = fplist_test_property_swap_element(
+		          value_tag,
+		          element_index,
+		          &element_tag );
+
+		FPLIST_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfplist_property_get_sub_property_by_utf8_name(
+		          property,
+		          (uint8_t *) "a",
+		          1,
+		          &sub_property,
+		          &error );
+
+		FPLIST_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FPLIST_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		FPLIST_TEST_ASSERT_IS_NULL(
+		 "sub_property",
+		 sub_property );
+
+		result = fplist_test_property_swap_element(
+		          value_tag,
+		          element_index,
+		          &element_tag );
+
+		FPLIST_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+#if defined( HAVE_FPLIST_TEST_MEMORY )
+
+	/* Test with malloc failing
+	 */
+	fplist_test_malloc_attempts_before_fail = 0;
+
+	result = libfplist_property_get_sub_property_by_utf8_name(
+	          property,
+	          (uint8_t *) "a",
+	          1,
+	          &sub_property,
+	          &error );
+
+	if( fplist_test_malloc_attempts_before_fail != -1 )
+	{
+		fplist_test_malloc_attempts_before_fail = -1;
+	}
+	else
+	{
+		FPLIST_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FPLIST_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		FPLIST_TEST_ASSERT_IS_NULL(
+		 "sub_property",
+		 sub_property );
+	}
+	if( sub_property != NULL )
+	{
+		libfplist_property_free(
+		 &sub_property,
+		 NULL );
+	}
+#endif /* defined( HAVE_FPLIST_TEST_MEMORY ) */
+
+	/* Clean up
+	 */
+	result = libfplist_property_free(
+	          &property,
+	          &error );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FPLIST_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfplist_property_list_free(
+	          &property_list,
+	          &error );
+
+	FPLIST_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FPLIST_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( element_tag != NULL )
+	{
+		libfplist_xml_tag_free(
+		 &element_tag,
+		 NULL );
+	}
+	if( sub_property != NULL )
+	{
+		libfplist_property_free(
+		 &sub_property,
+		 NULL );
+	}
+	if( property != NULL )
+	{
+		libfplist_property_free(
+		 &property,
+		 NULL );
+	}
+	if( property_list != NULL )
+	{
+		libfplist_property_list_free(
+		 &property_list,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFPLIST_DLL_IMPORT ) */
 
 /* The main program
@@ -5894,6 +6841,18 @@ int main(
 	FPLIST_TEST_RUN(
 	 "libfplist_property_get_sub_property_by_utf8_name",
 	 fplist_test_property_get_sub_property_by_utf8_name );
+
+	FPLIST_TEST_RUN(
+	 "libfplist_property_get_array_number_of_entries",
+	 fplist_test_property_get_array_number_of_entries_with_damaged_elements );
+
+	FPLIST_TEST_RUN(
+	 "libfplist_property_get_array_entry_by_index",
+	 fplist_test_property_get_array_entry_by_index_with_damaged_elements );
+
+	FPLIST_TEST_RUN(
+	 "libfplist_property_get_sub_property_by_utf8_name",
+	 fplist_test_property_get_sub_property_by_utf8_name_with_damaged_elements );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFPLIST_DLL_IMPORT ) */
 
